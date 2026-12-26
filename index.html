@@ -335,6 +335,10 @@ li.task.drag{background:var(--s2);border-left-color:var(--acc)}
 .dnav #vToday:disabled{background:var(--s2);color:var(--mute);border-color:var(--line);opacity:1}
 form.add button{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .grid{align-items:start}
+.rsl{display:grid;gap:4px}
+.rsl label{display:flex;align-items:center;gap:12px;min-height:46px;padding:4px 10px;background:var(--s2);border-radius:10px;cursor:pointer}
+.rsl small{display:block;color:var(--mute);font-size:13px}
+button.danger{background:#c0392b;border-color:#c0392b;color:#fff;font-weight:600}
 dialog{max-height:min(90dvh,calc(100dvh - 24px));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 dialog:not(#gDlg) .btns{position:sticky;bottom:-20px;background:var(--s1);margin:0 -20px -20px;padding:12px 20px max(14px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);z-index:1}
 html.modal,html.modal body{overflow:hidden;overscroll-behavior:none}
@@ -457,6 +461,10 @@ body.arranging .grid>.col>section{outline:1px dashed var(--line);outline-offset:
 <section class="card wide" id="setSec">
 <div class="head"><h2>Theme</h2><p>Changes the colours on every page, on your PC and phone</p></div>
 <div class="ths" id="ths" role="group" aria-label="Theme"></div>
+<div class="head sh"><h2>Reset</h2><p>Clear what you pick. Copy a backup first if you might want it back.</p></div>
+<div class="rsl" id="rsList" role="group" aria-label="What to clear"></div>
+<p class="plan" id="rsMsg" style="margin:0" role="status"></p>
+<div class="btnrow"><button type="button" id="rsGo" disabled>Reset selected</button><button type="button" id="rsYes" class="danger" hidden>Yes, clear them</button><button type="button" id="rsNo" hidden>Cancel</button></div>
 <div class="head sh"><h2>Back up your data</h2><p>A copy of everything: goals, tasks, workouts, weigh-ins and settings</p></div>
 <div class="btnrow"><button type="button" id="exDl" class="go">Download backup</button><button type="button" id="exCopy">Copy backup text</button></div>
 <p class="plan" id="exMsg" style="margin:0" role="status"></p>
@@ -839,6 +847,45 @@ if($('lnCopy'))$('lnCopy').onclick=async()=>{$('lnMsg').textContent=await copyTe
 const modalSync=()=>document.documentElement.classList.toggle('modal',!!document.querySelector('dialog[open]'));
 document.querySelectorAll('dialog').forEach(d=>{new MutationObserver(modalSync).observe(d,{attributes:true,attributeFilter:['open']});d.addEventListener('close',modalSync)});
 document.addEventListener('focusin',e=>{const d=e.target.closest&&e.target.closest('dialog[open]');if(d&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))setTimeout(()=>{try{e.target.scrollIntoView({block:'center'})}catch{}},250)});
+
+/* ---------- reset ---------- */
+const RS=[
+ {k:'ticks',n:'Ticks and amounts only',d:'Unticks every task and clears amounts typed on them. Your tasks stay.'},
+ {k:'tasks',n:'Daily and weekly tasks',d:'Deletes the tasks themselves.'},
+ {k:'goals',n:'Goals',d:'Deletes all goals.'},
+ {k:'gym',n:'Gym workouts and walks',d:'Deletes logged workouts and walks. Your routines stay.'},
+ {k:'weigh',n:'Weigh-ins',d:'Deletes weigh-ins. Your start and target stay.'},
+ {k:'samples',n:'Sample workouts and weigh-ins',d:'Deletes only the examples, not your own entries.'},
+ {k:'other',n:'Countdowns and weekly reviews',d:''},
+ {k:'all',n:'Everything',d:'Starts completely fresh, including routines, settings and layout.'}];
+function rsTargets(sel){const del=new Set(),untick=new Set();
+  items.forEach((x,id)=>{const k=x.kind;
+    if(sel.all){del.add(id);return}
+    if(sel.tasks&&(k==='daily'||k==='weekly'))del.add(id);
+    if(sel.goals&&k==='goal')del.add(id);
+    if(sel.gym&&(k==='workout'||k==='session'))del.add(id);
+    if(sel.weigh&&k==='weigh')del.add(id);
+    if(sel.samples&&(k==='workout'||k==='weigh')&&x.sample)del.add(id);
+    if(sel.other&&(k==='count'||k==='review'))del.add(id);
+    if(sel.ticks&&(k==='daily'||k==='weekly')&&x.done&&Object.keys(x.done).length)untick.add(id)});
+  del.forEach(id=>untick.delete(id));return {del:[...del],untick:[...untick]}}
+const rsSel=()=>{const o={};document.querySelectorAll('#rsList input:checked').forEach(c=>o[c.value]=true);return o};
+function rsCount(){const t=rsTargets(rsSel()),n=t.del.length+t.untick.length;$('rsGo').disabled=!n;rsHide();
+  $('rsMsg').textContent=Object.keys(rsSel()).length?(n?(t.del.length?nItems(t.del.length)+' to delete':'')+(t.del.length&&t.untick.length?' and ':'')+(t.untick.length?t.untick.length+' task'+(t.untick.length>1?'s':'')+' to untick':'')+'.':'Nothing to clear there.'):''}
+function rsHide(){$('rsYes').hidden=$('rsNo').hidden=true;$('rsGo').hidden=false}
+$('rsList').innerHTML=RS.map(o=>`<label><input type="checkbox" value="${o.k}"><span>${esc(o.n)}${o.d?`<small>${esc(o.d)}</small>`:''}</span></label>`).join('');
+$('rsList').addEventListener('change',rsCount);
+$('rsGo').onclick=()=>{const t=rsTargets(rsSel());if(!t.del.length&&!t.untick.length)return;$('rsGo').hidden=true;$('rsYes').hidden=$('rsNo').hidden=false;
+  $('rsMsg').textContent="This clears "+(t.del.length?nItems(t.del.length):'')+(t.del.length&&t.untick.length?' and unticks ':t.untick.length?'ticks on ':'')+(t.untick.length?t.untick.length+' task'+(t.untick.length>1?'s':''):'')+". You'll have one chance to undo it right after.";$('rsYes').focus()};
+$('rsNo').onclick=()=>{rsHide();rsCount();$('rsGo').focus()};
+$('rsYes').onclick=()=>{const sel=rsSel(),t=rsTargets(sel),snap=[...t.del,...t.untick].map(id=>JSON.parse(JSON.stringify(items.get(id))));
+  if(sel.all||sel.gym){if(typeof S!=='undefined'&&S){S=null;clearTimeout(sSave);clearInterval(sTimer);closeWs()}}
+  t.del.forEach(id=>{items.delete(id);persist(id,null)});
+  t.untick.forEach(id=>{const x=items.get(id);const o={...x,done:{}};items.set(id,o);const {id:_,...rest}=o;persist(id,rest)});
+  if(sel.all){try{localStorage.removeItem('dash-2027-theme')}catch{}setTh('default')}
+  document.querySelectorAll('#rsList input').forEach(c=>c.checked=false);rsHide();$('rsGo').disabled=true;
+  const msg='Cleared '+nItems(snap.length)+'.';$('rsMsg').textContent=msg;render();
+  toast(msg,()=>{snap.forEach(x=>{items.set(x.id,x);const {id,...rest}=x;persist(x.id,rest)});render();$('rsMsg').textContent='Restored '+nItems(snap.length)+'.'})};
 
 /* ---------- arrange cards ---------- */
 const CARDS={daySec:'Daily tasks',weekSec:'Weekly tasks',statSec:'At a glance',yearSec:'Day by day',goalSec:'Goals',cdSec:'Countdowns',revSec:'Weekly review'};
@@ -1432,7 +1479,7 @@ const loadTimer=setTimeout(()=>{if(!loaded){setSync('Still connecting to your ac
 }
 </script>
 <script>
-(function(){const V="1.1",$=i=>document.getElementById(i);
+(function(){const V="1.2",$=i=>document.getElementById(i);
 $('verNow').textContent='You have version '+V;
 async function check(manual){if(manual)$('updMsg').textContent='Checking…';
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();
