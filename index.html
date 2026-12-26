@@ -468,6 +468,10 @@ body.arranging .grid>.col>section{outline:1px dashed var(--line);outline-offset:
 <div class="btnrow"><button type="button" id="imGo" class="go" disabled>Restore</button></div>
 <div class="head sh"><h2>This is the offline copy</h2><p>Your data saves on this phone only</p></div>
 <p class="plan" style="margin:0">Nothing here syncs with the online version on its own. To move your data across, use Download backup or Copy backup text on one, then Restore on the other. Back up now and then, since deleting the home screen icon or clearing Safari's website data erases it.</p>
+<div class="head sh"><h2>App version</h2><p id="verNow"></p></div>
+<p class="plan" id="updMsg" style="margin:0" role="status"></p>
+<div class="btnrow"><button type="button" id="updCheck">Check for updates</button><button type="button" id="updGo" class="go" hidden>Update now</button></div>
+<p class="plan" style="margin:0">Updating only swaps in the new app. Your goals, tasks, workouts and weigh-ins stay on the phone. Back up first if you want to be extra safe.</p>
 </section>
 <section class="card wide" id="gymSec">
 <nav class="seg" aria-label="Gym sections"><a href="#gym" data-gt="train">Train</a><a href="#gym-history" data-gt="hist">History</a><a href="#gym-progress" data-gt="prog">Progress</a></nav>
@@ -1428,6 +1432,21 @@ const loadTimer=setTimeout(()=>{if(!loaded){setSync('Still connecting to your ac
 }
 </script>
 <script>
+(function(){const V="1.1",$=i=>document.getElementById(i);
+$('verNow').textContent='You have version '+V;
+async function check(manual){if(manual)$('updMsg').textContent='Checking…';
+  try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();
+    if(j.version&&j.version!==V){$('updMsg').textContent='Version '+j.version+' is ready.'+(j.notes?' '+j.notes:'');$('updGo').hidden=false;const a=document.querySelector('#side a[data-v=settings]');if(a&&!a.querySelector('.updDot'))a.insertAdjacentHTML('beforeend','<span class="updDot" aria-label="Update ready"></span>')}
+    else if(manual)$('updMsg').textContent="You're on the latest version."}
+  catch{if(manual)$('updMsg').textContent="Couldn't check for updates. Connect to the internet and try again."}}
+$('updCheck').onclick=()=>check(true);
+$('updGo').onclick=async()=>{$('updMsg').textContent='Updating…';$('updGo').disabled=true;
+  try{const ok=await fetch('index.html?t='+Date.now(),{cache:'no-store'});if(!ok.ok)throw 0}catch{$('updMsg').textContent="Couldn't update. Connect to the internet and try again.";$('updGo').disabled=false;return}
+  try{const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch{}
+  try{const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()))}catch{}
+  location.replace(location.pathname+(location.hash||''))};
+if(navigator.onLine!==false&&/^https?:$/.test(location.protocol))setTimeout(()=>check(false),1500);
+})();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
